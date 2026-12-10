@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snake with hair</title>
+<meta name="claude:search" content="A Snake arcade game set on a tropical sand island where the snake has a flowing head of hair that streams behind it. Collect hair-dye bottles to grow longer, fuller hair that changes colour each time. Steer with arrow keys, WASD, swipes or an on-screen pad; walls or wrap-around mode, saved best score. Funny salon-style twist on classic Snake.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: cheeky tropical salon-arcade, bright and tactile.
+   IDEA: a desert island seen from above, a sand patch ringed by shallows, the snake is the client.
+   PICTURE: the board itself, large, with a snake whose mane streams behind it.
+   COLOUR and TYPE: plum dominant, mint snake, hair colour is the accent and changes each pickup; Fredoka.
+   LAYOUT: title and scores on top, board, then controls. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#9fe3ea,#0a2a3a);--ink:light-dark(#0e3340,#e6f6f8);--mut:light-dark(#2f6b7a,#8fc3cc);
+  --rim:light-dark(#2fc2c9,#17808a);--rim2:light-dark(#1f9aa3,#0f5a63);--btn:light-dark(#fffaf0,#12404d);--hair:#7b3f1d;--leaf:#6fd6a6}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Fredoka,"Trebuchet MS",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+main{max-width:640px;margin:0 auto;padding:clamp(16px,3vw,32px) max(4vw,12px) 32px}
+header{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+h1{font-size:clamp(32px,6vw,44px);line-height:1.05;margin:0;font-weight:700}
+.scores{display:flex;gap:10px}
+.sc{background:var(--btn);border-radius:12px;padding:6px 14px;text-align:right;box-shadow:0 2px 0 var(--rim2)}
+.sc span{display:block;font-size:13px;color:var(--mut)}
+.sc b{font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}
+.frame{background:linear-gradient(var(--rim),var(--rim2));padding:clamp(8px,2vw,14px);border-radius:18px;box-shadow:0 10px 0 var(--rim2),0 18px 30px #0004}
+.board{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#f1dca4;touch-action:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ov{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;background:#08303ccc;color:#effbfc}
+.ov[hidden]{display:none}
+.ov h2{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0 0 6px}
+.ov p{margin:0 0 16px;color:#bfe3e8}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:8px 18px;background:var(--btn);color:var(--ink);box-shadow:0 3px 0 var(--rim2)}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--rim2)}
+button:focus-visible{outline:3px solid var(--leaf);outline-offset:2px}
+.go{background:var(--leaf);color:#0f3a28;font-weight:700;font-size:18px;padding:10px 28px;box-shadow:0 4px 0 #3a9a73}
+.bar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-top:26px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.help{color:var(--mut);font-size:14px;margin:14px 0 0}
+.pad{display:none;grid-template:repeat(2,56px)/repeat(3,64px);gap:8px;justify-content:center;margin-top:20px}
+.pad button{font-size:22px;padding:0}
+.pad .u{grid-area:1/2}.pad .l{grid-area:2/1}.pad .d{grid-area:2/2}.pad .r{grid-area:2/3}
+@media (pointer:coarse){.pad{display:grid}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Snake with hair</h1>
+    <div class="scores">
+      <div class="sc"><span>Score</span><b id="score">0</b></div>
+      <div class="sc"><span>Best</span><b id="best">0</b></div>
+    </div>
+  </header>
+  <div class="frame">
+    <div class="board" id="board">
+      <canvas id="cv"></canvas>
+      <div class="ov" id="ov">
+        <div>
+          <h2 id="ovT">Island hair day</h2>
+          <p id="ovP">Grab the dye bottles to grow a magnificent mane.</p>
+          <button class="go" id="go">Play</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="pad" aria-label="Direction pad">
+    <button class="u" data-d="up" aria-label="Up">▲</button>
+    <button class="l" data-d="left" aria-label="Left">◀</button>
+    <button class="d" data-d="down" aria-label="Down">▼</button>
+    <button class="r" data-d="right" aria-label="Right">▶</button>
+  </div>
+  <div class="bar">
+    <div class="seg" role="group" aria-label="Mode">
+      <button id="mGod" aria-pressed="true">Unkillable</button>
+      <button id="mAuto" aria-pressed="true">Auto-restart</button>
+      <button id="mWalls" aria-pressed="true">Walls</button>
+      <button id="mWrap" aria-pressed="false">Wrap-around</button>
+    </div>
+    <div class="seg" role="group" aria-label="Speed">
+      <button data-s="0" aria-pressed="false">Easy</button>
+      <button data-s="1" aria-pressed="true">Normal</button>
+      <button data-s="2" aria-pressed="false">Fast</button>
+    </div>
+  </div>
+  <p class="help">Arrow keys or WASD to steer, Space or P to pause. On a phone, swipe the board or use the pad. Each bottle is a new colour and more hair. Sparkly bottles are worth 5 and don't last. Unkillable lets you wrap around the edges and slide through your own tail; turn it off for real crashes.</p>
+</main>
+<script>
+{
+const N = 20, SPEEDS = [150, 110, 75];
+const HAIR = ['#7b3f1d', '#f2c14e', '#ff5fa2', '#35c3f0', '#9b5cf5', '#ff7a2f', '#2fd68d', '#e63946'];
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d'), board = $('board');
+const ov = $('ov'), ovT = $('ovT'), ovP = $('ovP'), goBtn = $('go');
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+let god = store.get('hairsnake.god', true), auto = store.get('hairsnake.auto', true), wrap = store.get('hairsnake.wrap', false), speed = store.get('hairsnake.speed', 1), best = store.get('hairsnake.best', 0);
+let snake, dir, queue, food, gold, score, state = 'ready', last = 0, acc = 0, cell = 20, hc = 0, hx = 0, hy = 0, strands = [], sparks = [];
+
+const DECOR = Array.from({ length: 22 }, (_, i) => ({ x: (i * 7 + 3) % N, y: (i * 11 + 5) % N, k: i % 3 === 0 }));
+const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+
+function size() {
+  const r = board.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  cell = cv.width / N; draw(performance.now());
+}
+const ro = new ResizeObserver(size); ro.observe(board);
+
+function free() {
+  const taken = new Set(snake.map(p => p.x + ',' + p.y));
+  if (food) taken.add(food.x + ',' + food.y);
+  if (gold) taken.add(gold.x + ',' + gold.y);
+  const open = [];
+  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if (!taken.has(x + ',' + y)) open.push({ x, y });
+  return open.length ? open[Math.floor(Math.random() * open.length)] : null;
+}
+
+// hair: strands rooted around the head, each a rope of points that trails behind
+function growHair() {
+  const want = 16 + Math.min(score, 30), len = 7 + Math.min(Math.floor(score * .6), 14);
+  while (strands.length < want) strands.push({ a: Math.random() * 6.283, w: .8 + Math.random() * .5, pts: [] });
+  for (const s of strands) while (s.pts.length < len) s.pts.push({ x: hx, y: hy });
+}
+function snapHair() { for (const s of strands) for (const p of s.pts) { p.x = hx; p.y = hy; } }
+
+function reset() {
+  const m = N >> 1;
+  snake = [{ x: m, y: m }, { x: m - 1, y: m }, { x: m - 2, y: m }];
+  dir = 'right'; queue = []; score = 0; food = null; gold = null; hc = 0; strands = []; sparks = [];
+  hx = m + .5; hy = m + .5; food = free(); $('score').textContent = 0; growHair();
+}
+function start() { clearTimeout(timer); reset(); state = 'run'; ov.hidden = true; last = performance.now(); acc = 0; }
+function show(t, p, b) { ovT.textContent = t; ovP.textContent = p; goBtn.textContent = b; ov.hidden = false; }
+
+function turn(d) {
+  if (state === 'ready' || state === 'over') start();
+  if (state !== 'run') return;
+  const prev = queue.length ? queue[queue.length - 1] : dir;
+  const [px, py] = DIRS[prev], [nx, ny] = DIRS[d];
+  if (d === prev || (px === -nx && py === -ny) || queue.length > 2) return;
+  queue.push(d);
+}
+function pause() {
+  if (state === 'run') { state = 'pause'; show('Paused', 'Hair is resting. Press Space to carry on.', 'Resume'); }
+  else if (state === 'pause') { state = 'run'; ov.hidden = true; last = performance.now(); }
+}
+
+function burst(p, col) {
+  for (let i = 0; i < 14; i++) { const a = Math.random() * 6.283, v = .03 + Math.random() * .06; sparks.push({ x: p.x + .5, y: p.y + .5, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, col }); }
+}
+
+function step() {
+  if (queue.length) dir = queue.shift();
+  const [dx, dy] = DIRS[dir];
+  let x = snake[0].x + dx, y = snake[0].y + dy;
+  if (wrap || god) { x = (x + N) % N; y = (y + N) % N; }
+  else if (x < 0 || y < 0 || x >= N || y >= N) return die();
+  const isG = gold && x === gold.x && y === gold.y, isF = food && x === food.x && y === food.y, grow = isG || isF;
+  if (!god && (grow ? snake : snake.slice(0, -1)).some(p => p.x === x && p.y === y)) return die();
+  snake.unshift({ x, y });
+  if (!grow) snake.pop();
+  else {
+    burst({ x, y }, HAIR[(hc + 1) % HAIR.length]);
+    hc = (hc + 1) % HAIR.length;
+    if (isG) { score += 5; gold = null; }
+    else { score += 1; food = free(); if (!gold && Math.random() < .18) { gold = free(); if (gold) gold.ttl = 45; } }
+    $('score').textContent = score; growHair();
+    if (!food) return win();
+  }
+  if (gold && --gold.ttl <= 0) gold = null;
+}
+function saveBest() { if (score > best) { best = score; store.set('hairsnake.best', best); $('best').textContent = best; return true; } return false; }
+let timer = 0;
+function die() { state = 'over'; const nb = saveBest();
+  if (auto) { show('Oops!', `Scored ${score}. Restarting…`, 'Restart now'); clearTimeout(timer); timer = setTimeout(() => { if (state === 'over' && auto) start(); }, 900); return; }
+  show('Hair-raising!', nb ? `New best: ${score}!` : `You scored ${score}. Best is ${best}.`, 'Play again'); }
+function win() { state = 'over'; saveBest(); show('Full head of hair!', `Final score ${score}.`, 'Play again'); }
+
+function simHair(t) {
+  const tx = snake[0].x + .5, ty = snake[0].y + .5;
+  const d = Math.hypot(tx - hx, ty - hy);
+  if (d > 2) { hx = tx; hy = ty; snapHair(); } else { hx += (tx - hx) * .35; hy += (ty - hy) * .35; }
+  const seg = .36;
+  for (const s of strands) {
+    const r = .26;
+    s.pts[0].x = hx + Math.cos(s.a) * r; s.pts[0].y = hy + Math.sin(s.a) * r;
+    for (let j = 1; j < s.pts.length; j++) {
+      const p = s.pts[j], q = s.pts[j - 1];
+      p.x += Math.sin(t / 260 + s.a * 4 + j * .6) * .006 * j / 4; p.y += Math.cos(t / 300 + s.a * 3 + j * .5) * .006 * j / 4;
+      p.x += Math.cos(s.a) * .03 * (1 - j / s.pts.length); p.y += Math.sin(s.a) * .03 * (1 - j / s.pts.length);
+      let ex = p.x - q.x, ey = p.y - q.y, l = Math.hypot(ex, ey) || .001;
+      p.x = q.x + ex / l * seg * s.w; p.y = q.y + ey / l * seg * s.w;
+    }
+  }
+}
+
+function loop(t) {
+  const dt = Math.min(t - last, 100); last = t;
+  if (state === 'run') {
+    const iv = Math.max(SPEEDS[speed] - Math.min(snake.length - 3, 30) * 1.2, 45);
+    acc += dt;
+    while (acc >= iv && state === 'run') { acc -= iv; step(); }
+  }
+  if (snake) simHair(t);
+  for (const s of sparks) { s.x += s.vx; s.y += s.vy; s.life -= .03; }
+  sparks = sparks.filter(s => s.life > 0);
+  draw(t);
+  requestAnimationFrame(loop);
+}
+
+function disc(x, y, r, fill) { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+
+function bottle(p, col, t, shine) {
+  const cx = (p.x + .5) * cell, cy = (p.y + .55) * cell, u = cell;
+  ctx.fillStyle = '#0003'; ctx.beginPath(); ctx.ellipse(cx, cy + u * .32, u * .26, u * .08, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(cx - u * .22, cy - u * .12, u * .44, u * .42, u * .1); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillRect(cx - u * .08, cy - u * .3, u * .16, u * .2);
+  ctx.fillStyle = '#444'; ctx.fillRect(cx - u * .11, cy - u * .38, u * .22, u * .1);
+  ctx.fillStyle = '#fff7'; ctx.fillRect(cx - u * .15, cy - u * .02, u * .06, u * .22);
+  if (shine) for (let i = 0; i < 3; i++) { const a = t / 300 + i * 2.1; disc(cx + Math.cos(a) * u * .4, cy + Math.sin(a) * u * .4, u * .05, '#fff'); }
+}
+
+function draw(t) {
+  const W = cv.width;
+  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) { ctx.fillStyle = (x + y) & 1 ? '#ecd498' : '#f4e2b3'; ctx.fillRect(x * cell, y * cell, cell, cell); }
+  for (const d of DECOR) { const cx = (d.x + .5) * cell, cy = (d.y + .5) * cell; if (d.k) { ctx.strokeStyle = '#e07a8a88'; ctx.lineWidth = cell * .06; ctx.beginPath(); for (let i = 0; i < 5; i++) { const a = i * 1.2566 - 1.57; ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * cell * .2, cy + Math.sin(a) * cell * .2); } ctx.stroke(); } else { disc(cx, cy, cell * .07, '#ffffffaa'); disc(cx + cell * .12, cy + cell * .06, cell * .04, '#c9a86a'); } }
+  const wv = Math.sin(t / 700) * cell * .08, e = cell * .5 + wv;
+  for (const [x0, y0, w, h, gx0, gy0, gx1, gy1] of [[0, 0, W, e, 0, 0, 0, e], [0, W - e, W, e, 0, W, 0, W - e], [0, 0, e, W, 0, 0, e, 0], [W - e, 0, e, W, W, 0, W - e, 0]]) { const g = ctx.createLinearGradient(gx0, gy0, gx1, gy1); g.addColorStop(0, '#2fc2c9'); g.addColorStop(.6, '#7fe0dc88'); g.addColorStop(1, '#7fe0dc00'); ctx.fillStyle = g; ctx.fillRect(x0, y0, w, h); }
+  if (!snake) return;
+  const next = HAIR[(hc + 1) % HAIR.length];
+  if (food) bottle(food, next, t);
+  if (gold) { if (!(gold.ttl < 12 && Math.floor(t / 120) % 2)) bottle(gold, '#ffd24a', t, true); }
+  // body
+  const n = snake.length;
+  for (let i = n - 1; i >= 1; i--) {
+    const p = snake[i], k = i / n, s = cell * .78, o = (cell - s) / 2;
+    ctx.fillStyle = `hsl(${155 - k * 10} 50% ${58 - k * 14}%)`;
+    ctx.beginPath(); ctx.roundRect(p.x * cell + o, p.y * cell + o, s, s, cell * .28); ctx.fill();
+    const q = snake[i + 1];
+    if (q && Math.abs(q.x - p.x) + Math.abs(q.y - p.y) === 1) {
+      const h = q.x !== p.x;
+      ctx.fillRect(Math.min(p.x, q.x) * cell + (h ? cell * .5 : o), Math.min(p.y, q.y) * cell + (h ? o : cell * .5), h ? cell : s, h ? s : cell);
+    }
+  }
+  // neck bridge head -> first body segment
+  const cx = hx * cell, cy = hy * cell, b = snake[1];
+  ctx.strokeStyle = '#3fb98a'; ctx.lineWidth = cell * .7; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo((b.x + .5) * cell, (b.y + .5) * cell); ctx.stroke();
+  // hair, back layer wide and dark then bright core
+  const col = HAIR[hc];
+  for (const pass of [0, 1]) {
+    for (const s of strands) {
+      const m = s.pts.length;
+      for (let j = m - 1; j >= 1; j--) {
+        const a = s.pts[j - 1], c = s.pts[j], f = 1 - j / m;
+        ctx.strokeStyle = pass ? col : '#0006'; ctx.globalAlpha = pass ? .55 + f * .45 : .35;
+        ctx.lineWidth = cell * (pass ? (.1 + f * .1) : (.16 + f * .1)); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(a.x * cell, a.y * cell); ctx.lineTo(c.x * cell, c.y * cell); ctx.stroke();
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+  // head
+  disc(cx, cy, cell * .4, '#47c897'); disc(cx - cell * .1, cy - cell * .12, cell * .13, '#ffffff40');
+  // fringe: a few short strands over the forehead
+  const [dx, dy] = DIRS[dir], px = -dy, py = dx;
+  ctx.strokeStyle = col; ctx.lineWidth = cell * .13; ctx.lineCap = 'round';
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath(); ctx.moveTo(cx - dx * cell * .1 + px * i * cell * .13, cy - dy * cell * .1 + py * i * cell * .13);
+    ctx.quadraticCurveTo(cx + dx * cell * .3 + px * i * cell * .2, cy + dy * cell * .3 + py * i * cell * .2, cx + dx * cell * .12 + px * i * cell * .28, cy + dy * cell * .12 + py * i * cell * .28 + Math.sin(t / 200 + i) * cell * .02);
+    ctx.stroke();
+  }
+  for (const sd of [1, -1]) {
+    const ex = cx + dx * cell * .2 + px * sd * cell * .17, ey = cy + dy * cell * .2 + py * sd * cell * .17;
+    disc(ex, ey, cell * .1, '#fff');
+    if (state === 'over') { ctx.strokeStyle = '#2a0f2c'; ctx.lineWidth = cell * .04; const r = cell * .05; ctx.beginPath(); ctx.moveTo(ex - r, ey - r); ctx.lineTo(ex + r, ey + r); ctx.moveTo(ex + r, ey - r); ctx.lineTo(ex - r, ey + r); ctx.stroke(); }
+    else disc(ex + dx * cell * .03, ey + dy * cell * .03, cell * .05, '#2a0f2c');
+  }
+  for (const s of sparks) { ctx.globalAlpha = s.life; disc(s.x * cell, s.y * cell, cell * .07, s.col); }
+  ctx.globalAlpha = 1;
+}
+
+addEventListener('keydown', e => {
+  if (KEYS[e.code]) { e.preventDefault(); turn(KEYS[e.code]); }
+  else if (e.code === 'Space' || e.code === 'KeyP') {
+    if (document.activeElement?.tagName === 'BUTTON' && e.code === 'Space' && state !== 'run') return;
+    e.preventDefault();
+    if (state === 'ready' || state === 'over') start(); else pause();
+  }
+});
+let ts = null;
+board.addEventListener('pointerdown', e => { ts = { x: e.clientX, y: e.clientY }; });
+board.addEventListener('pointerup', e => {
+  if (!ts) return;
+  const dx = e.clientX - ts.x, dy = e.clientY - ts.y; ts = null;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
+  turn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+});
+document.querySelectorAll('.pad button').forEach(b => b.addEventListener('click', () => turn(b.dataset.d)));
+goBtn.addEventListener('click', () => state === 'pause' ? pause() : start());
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'run') pause(); });
+
+function setGod(v) { god = v; store.set('hairsnake.god', v); $('mGod').setAttribute('aria-pressed', v); }
+$('mGod').addEventListener('click', () => setGod(!god));
+function setAuto(v) { auto = v; store.set('hairsnake.auto', v); $('mAuto').setAttribute('aria-pressed', v); if (!v) clearTimeout(timer); }
+$('mAuto').addEventListener('click', () => setAuto(!auto));
+function setWrap(v) { wrap = v; store.set('hairsnake.wrap', v); $('mWalls').setAttribute('aria-pressed', !v); $('mWrap').setAttribute('aria-pressed', v); }
+$('mWalls').addEventListener('click', () => setWrap(false));
+$('mWrap').addEventListener('click', () => setWrap(true));
+const sb = document.querySelectorAll('[data-s]');
+function setSpeed(v) { speed = v; store.set('hairsnake.speed', v); sb.forEach(b => b.setAttribute('aria-pressed', +b.dataset.s === v)); }
+sb.forEach(b => b.addEventListener('click', () => setSpeed(+b.dataset.s)));
+
+setGod(god); setAuto(auto); setWrap(wrap); setSpeed(speed); $('best').textContent = best;
+reset(); size();
+requestAnimationFrame(t => { last = t; loop(t); });
+}
+</script>
+</body>
+</html>
